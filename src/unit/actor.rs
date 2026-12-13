@@ -8,7 +8,7 @@ use fridica_core::store::{
 };
 use rusqlite::params;
 
-const MESSAGE_SQL: &str = "SELECT json_object('event_id',event_id,'ts',ts,'sender',sender,'text',text,'files',json(files_json),'meta',json(meta_json),'attachments',json(attachments_json)) FROM messages";
+pub(super) const MESSAGE_SQL: &str = "SELECT json_object('event_id',event_id,'ts',ts,'sender',sender,'text',text,'files',json(files_json),'meta',json(meta_json),'attachments',json(attachments_json)) FROM messages";
 
 impl Turns for Sqlite<'_> {
     fn turn_input(&mut self, session: &str, id: i64) -> Result<TurnInput> {

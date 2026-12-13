@@ -108,6 +108,44 @@ fn shipped_migrations_are_immutable() {
         "3403ef10c9d7d873", // 010.sql
         "d8f6c7fe269459ca", // 011.sql
         "8f26be5d9942fc68", // 012.sql
+        "8557b4dc390e8f7d", // 013.sql
     ];
     assert_eq!(digests, expected, "a shipped migration file changed");
+}
+
+/// A thread's pinned ledger moves to the weekly archive with the thread and
+/// comes back when the thread is revived (v13).
+#[test]
+fn pinned_memory_moves_with_its_thread() {
+    use fridica_store_sqlite::archive;
+    use rusqlite::Connection;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.sqlite3");
+    let mut c = Connection::open(&path).unwrap();
+    schema::migrate(&mut c).unwrap();
+    c.execute_batch(
+        "INSERT INTO threads(id,workspace,channel,root_ts,status,created,updated) VALUES('T:C:1.0','T','C','1.0','complete',1,1);
+         INSERT INTO thread_memory(session_id,kind,key,revision,data_json,actor,retired,created)
+           VALUES('T:C:1.0','ledger','jira_tracking',1,'{\"text\":\"Track\"}','parent',0,1),
+                 ('T:C:1.0','ledger','jira_tracking',2,'{\"text\":\"Tracked\"}','parent',0,2);",
+    )
+    .unwrap();
+    let limits = archive::Limits {
+        threads_after: 10.,
+        threads: 10,
+        events_after: 0.,
+        events: 0,
+    };
+    archive::round(&mut c, &path, 1_000_000., limits).unwrap();
+    let count = |c: &Connection| -> i64 {
+        c.query_row(
+            "SELECT count(*) FROM thread_memory WHERE session_id='T:C:1.0'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+    };
+    assert_eq!(count(&c), 0, "moved out of the live database");
+    assert!(archive::revive_tx(&c, "T:C:1.0", 1_000_001.).unwrap());
+    assert_eq!(count(&c), 2, "both revisions back");
 }

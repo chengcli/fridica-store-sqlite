@@ -52,6 +52,7 @@ const THREAD_ROWS: &[(&str, &str)] = &[
     ("reply_reservations", "session_id=?1"),
     ("parent_turns", "session_id=?1"),
     ("notes", "session_id=?1"),
+    ("thread_memory", "session_id=?1"),
     ("item_links", "session_id=?1"),
     ("thread_links", "session_id=?1"),
 ];
