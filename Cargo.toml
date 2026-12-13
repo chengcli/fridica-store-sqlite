@@ -41,8 +41,3 @@ required-features = ["testing"]
 fridica-core = { version = "0.7.0", features = ["conformance"] }
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
-
-# Development against the local fridica-core with pinned memory (0.7.0);
-# drop once that version is published.
-[patch.crates-io]
-fridica-core = { path = "../fridica-core" }

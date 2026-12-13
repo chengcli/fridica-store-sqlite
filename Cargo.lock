@@ -161,6 +161,8 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 [[package]]
 name = "fridica-core"
 version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fdbfbe7e5ecd015130730b504d87b83f9d02bcaa88a06ebd4dfd5eadcf750b9a"
 dependencies = [
  "anyhow",
  "regex",
