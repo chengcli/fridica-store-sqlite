@@ -4,9 +4,9 @@
 use super::Sqlite;
 use anyhow::Result;
 use fridica_core::store::{
-    DebriefOrigin, DebriefPost, DebriefTurn, Debriefs, InboxEntry, LastReply, ProgressNote,
-    ProgressState, ReplyEvidence, ResultSnapshots, Runtime, RuntimeStart, ThreadMemory,
-    ThreadTurns,
+    DebriefOrigin, DebriefPost, DebriefTurn, Debriefs, InboxEntry, LastReply, MemoryRow,
+    PinnedMemory, ProgressNote, ProgressState, ReplyEvidence, ResultSnapshots, Runtime,
+    RuntimeStart, ThreadMemory, ThreadTurns,
 };
 use rusqlite::{params, OptionalExtension};
 use serde_json::json;
@@ -79,6 +79,50 @@ impl ThreadMemory for Sqlite<'_> {
         self.0.execute("INSERT INTO notes(session_id,revision,actor,data_json,source,created) VALUES(?,?,'parent',?,?,?)",params![session,revision,data,inbox.to_string(),now])?;
         self.0.execute("INSERT INTO audit(time,actor,action,target,details_json) VALUES(?,'parent','notes.write',?,?)",params![now,session,json!({"revision":revision,"inbox_id":inbox}).to_string()])?;
         Ok(())
+    }
+}
+
+impl PinnedMemory for Sqlite<'_> {
+    fn opening_messages(&mut self, session: &str, limit: usize) -> Result<Vec<String>> {
+        Ok(self.0.prepare(&format!("{} WHERE workspace||':'||channel||':'||root_ts=? ORDER BY CAST(ts AS REAL),id LIMIT ?", super::actor::MESSAGE_SQL))?
+            .query_map(params![session, limit as i64], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+    fn memory_rows(&mut self, session: &str, kind: &str) -> Result<Vec<MemoryRow>> {
+        Ok(self.0.prepare("SELECT m.kind,m.key,m.revision,m.data_json,m.actor,m.created,m.retired FROM thread_memory m WHERE m.session_id=?1 AND m.kind=?2 AND m.revision=(SELECT MAX(revision) FROM thread_memory n WHERE n.session_id=m.session_id AND n.kind=m.kind AND n.key=m.key) ORDER BY m.key")?
+            .query_map(params![session, kind], |r| Ok(MemoryRow{kind:r.get(0)?,key:r.get(1)?,revision:r.get(2)?,data:r.get(3)?,actor:r.get(4)?,updated:r.get(5)?,retired:r.get::<_,i64>(6)?!=0}))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+    fn write_memory(
+        &mut self,
+        session: &str,
+        kind: &str,
+        key: &str,
+        data: &str,
+        actor: &str,
+        retired: bool,
+        now: f64,
+    ) -> Result<i64> {
+        let known: bool = self.0.query_row(
+            "SELECT EXISTS(SELECT 1 FROM threads WHERE id=?)",
+            [session],
+            |r| r.get(0),
+        )?;
+        anyhow::ensure!(known, "unknown thread {session}");
+        let revision: i64 = self.0.query_row("SELECT COALESCE(MAX(revision),0)+1 FROM thread_memory WHERE session_id=? AND kind=? AND key=?", params![session, kind, key], |r| r.get(0))?;
+        self.0.execute("INSERT INTO thread_memory(session_id,kind,key,revision,data_json,actor,retired,created) VALUES(?,?,?,?,?,?,?,?)", params![session, kind, key, revision, data, actor, retired as i64, now])?;
+        self.0.execute("INSERT INTO audit(time,actor,action,target,details_json) VALUES(?,?,'memory.write',?,?)", params![now, actor, session, json!({"kind":kind,"key":key,"revision":revision,"retired":retired}).to_string()])?;
+        Ok(revision)
+    }
+    fn queue_charter(
+        &mut self,
+        session: &str,
+        reference: &str,
+        not_before: f64,
+        now: f64,
+    ) -> Result<Option<i64>> {
+        let added = self.0.execute("INSERT OR IGNORE INTO thread_inbox(session_id,kind,ref,payload_json,created,not_before,dedup_key) VALUES(?,'charter',?,'{}',?,?,?)", params![session, reference, now, not_before, format!("charter:{session}")])?;
+        Ok((added == 1).then(|| self.0.last_insert_rowid()))
     }
 }
 

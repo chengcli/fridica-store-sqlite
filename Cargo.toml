@@ -1,6 +1,6 @@
 [package]
 name = "fridica-store-sqlite"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.88"
 description = "Fridica's state on SQLite: the store thread, schema and migrations, weekly archives and the replay ledger"
@@ -15,7 +15,7 @@ categories = ["database", "development-tools"]
 testing = []
 
 [dependencies]
-fridica-core = "0.6.0"
+fridica-core = "0.7.0"
 anyhow = "1"
 chrono = { version = "0.4", features = ["serde"] }
 fs2 = "0.4"
@@ -38,6 +38,6 @@ required-features = ["testing"]
 
 [dev-dependencies]
 # The storage contract's conformance suite (tests/conformance.rs).
-fridica-core = { version = "0.6.0", features = ["conformance"] }
+fridica-core = { version = "0.7.0", features = ["conformance"] }
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
