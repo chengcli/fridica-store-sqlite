@@ -15,7 +15,7 @@ categories = ["database", "development-tools"]
 testing = []
 
 [dependencies]
-fridica-core = { version = "0.7.1", path = "../fridica-core" }
+fridica-core = "0.7.1"
 anyhow = "1"
 chrono = { version = "0.4", features = ["serde"] }
 fs2 = "0.4"
@@ -38,6 +38,6 @@ required-features = ["testing"]
 
 [dev-dependencies]
 # The storage contract's conformance suite (tests/conformance.rs).
-fridica-core = { version = "0.7.1", path = "../fridica-core", features = ["conformance"] }
+fridica-core = { version = "0.7.1", features = ["conformance"] }
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
