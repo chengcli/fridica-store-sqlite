@@ -109,6 +109,7 @@ fn shipped_migrations_are_immutable() {
         "d8f6c7fe269459ca", // 011.sql
         "8f26be5d9942fc68", // 012.sql
         "8557b4dc390e8f7d", // 013.sql
+        "634e13455976eb53", // 014.sql
     ];
     assert_eq!(digests, expected, "a shipped migration file changed");
 }
@@ -148,4 +149,36 @@ fn pinned_memory_moves_with_its_thread() {
     assert_eq!(count(&c), 0, "moved out of the live database");
     assert!(archive::revive_tx(&c, "T:C:1.0", 1_000_001.).unwrap());
     assert_eq!(count(&c), 2, "both revisions back");
+}
+
+#[test]
+fn housekeeping_preserves_a_live_watch_until_it_retires() -> anyhow::Result<()> {
+    use fridica_store_sqlite::archive;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("state.sqlite3");
+    let mut c = rusqlite::Connection::open(&path)?;
+    schema::migrate(&mut c)?;
+    c.execute_batch(
+        r#"INSERT INTO threads(id,workspace,channel,root_ts,status,created,updated,context_json)
+        VALUES('T:C:1.0','T','C','1.0','complete',1,1,
+        '{"jira_sprint":"url","jira_watch":{"cursor":{"generation":1,"sequence":2}}}');"#,
+    )?;
+    let limits = archive::Limits {
+        threads_after: 10.,
+        threads: 10,
+        events_after: 0.,
+        events: 0,
+    };
+    archive::round(&mut c, &path, 1000., limits)?;
+    let count = |db: &rusqlite::Connection| {
+        db.query_row("SELECT count(*) FROM threads", [], |r| r.get::<_, i64>(0))
+    };
+    assert_eq!(count(&c)?, 1);
+    c.execute(
+        "UPDATE threads SET context_json=json_set(context_json,'$.jira_watch.done',1)",
+        [],
+    )?;
+    archive::round(&mut c, &path, 2000., limits)?;
+    assert_eq!(count(&c)?, 0);
+    Ok(())
 }
