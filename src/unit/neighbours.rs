@@ -287,10 +287,11 @@ impl ThreadTurns for Sqlite<'_> {
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         Ok(self
             .0
-            .prepare(
-                "SELECT session_id FROM thread_inbox WHERE state='pending' AND not_before<=?
-                GROUP BY session_id ORDER BY MIN(id) LIMIT ?",
-            )?
+            .prepare_cached(&format!(
+                "SELECT session_id FROM thread_inbox WHERE {}
+                 GROUP BY session_id ORDER BY MIN(id) LIMIT ?",
+                super::attention::READY
+            ))?
             .query_map(params![now, limit], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?)
     }

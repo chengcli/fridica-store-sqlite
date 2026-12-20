@@ -280,6 +280,9 @@ fn quiet(c: &Connection, cutoff: f64, limit: usize) -> Result<Vec<(String, f64)>
         "SELECT id,last FROM (SELECT t.id,MAX(t.updated,t.created,COALESCE((SELECT MAX(m.received_at) FROM messages m
             WHERE m.workspace=t.workspace AND m.channel=t.channel AND m.root_ts=t.root_ts),0)) AS last FROM threads t
           WHERE t.control!='paused'
+            AND NOT (t.control='active' AND json_type(t.context_json,'$.jira_sprint') IS 'text'
+                AND json_type(t.context_json,'$.jira_watch.cursor') IS 'object'
+                AND COALESCE(json_extract(t.context_json,'$.jira_watch.done'),0)!=1)
             AND NOT EXISTS(SELECT 1 FROM thread_inbox i WHERE i.session_id=t.id AND i.state IN ('pending','processing'))
             AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.session_id=t.id AND j.status IN ('queued','running'))
             AND NOT EXISTS(SELECT 1 FROM workers w WHERE w.session_id=t.id AND w.status NOT IN ('idle','stopped','lost'))

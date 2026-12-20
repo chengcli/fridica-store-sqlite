@@ -2,7 +2,7 @@
 use anyhow::{bail, Result};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 
-pub const VERSION: usize = 13;
+pub const VERSION: usize = 14;
 pub const MIGRATIONS: [&str; VERSION] = [
     include_str!("migrations/001.sql"),
     include_str!("migrations/002.sql"),
@@ -17,6 +17,7 @@ pub const MIGRATIONS: [&str; VERSION] = [
     include_str!("migrations/011.sql"),
     include_str!("migrations/012.sql"),
     include_str!("migrations/013.sql"),
+    include_str!("migrations/014.sql"),
 ];
 
 pub fn version(c: &Connection) -> Result<usize> {

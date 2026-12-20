@@ -169,6 +169,19 @@ impl Views for Sqlite<'_> {
             thread,
         )
     }
+    fn due_watches(&mut self, now: f64) -> Result<Vec<ThreadView>> {
+        rows(
+            self.0,
+            &format!(
+                "{THREAD} WHERE control='active'
+            AND json_type(context_json,'$.jira_sprint')='text'
+            AND COALESCE(json_extract(context_json,'$.jira_watch.next_due'),0)<=?
+            ORDER BY COALESCE(json_extract(context_json,'$.jira_watch.next_due'),0),id"
+            ),
+            [now],
+            thread,
+        )
+    }
     fn threads_needing_attention(&mut self) -> Result<Vec<ThreadView>> {
         rows(self.0,
             &format!("{THREAD} WHERE control='paused' OR (control='active' AND status='blocked') ORDER BY updated DESC,id"), [], thread)

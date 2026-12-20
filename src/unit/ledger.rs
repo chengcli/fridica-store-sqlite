@@ -1,10 +1,66 @@
 //! The replay ledger and health events.
 use super::Sqlite;
 use anyhow::Result;
-use fridica_core::store::{Event, Health, Ledger};
-use rusqlite::params;
+use fridica_core::store::{CoordinationRecord, Event, Health, Ledger};
+use rusqlite::{params, OptionalExtension};
+
+const DECISION: &str = "SELECT stream,revision,origin,command_id,digest,projection_json,created
+     FROM coordination_decisions WHERE stream=?1";
+fn decision(r: &rusqlite::Row<'_>) -> rusqlite::Result<CoordinationRecord> {
+    Ok(CoordinationRecord {
+        stream: r.get(0)?,
+        revision: r.get(1)?,
+        origin: r.get(2)?,
+        command_id: r.get(3)?,
+        digest: r.get(4)?,
+        projection: r.get(5)?,
+        created: r.get(6)?,
+    })
+}
 
 impl Ledger for Sqlite<'_> {
+    fn latest_decision(&mut self, stream: &str) -> Result<Option<CoordinationRecord>> {
+        Ok(self
+            .0
+            .query_row(
+                &format!("{DECISION} ORDER BY revision DESC LIMIT 1"),
+                [stream],
+                decision,
+            )
+            .optional()?)
+    }
+    fn decision_receipt(
+        &mut self,
+        stream: &str,
+        origin: &str,
+        id: &str,
+    ) -> Result<Option<CoordinationRecord>> {
+        Ok(self
+            .0
+            .query_row(
+                &format!("{DECISION} AND origin=?2 AND command_id=?3"),
+                params![stream, origin, id],
+                decision,
+            )
+            .optional()?)
+    }
+    fn append_decision(&mut self, r: &CoordinationRecord) -> Result<bool> {
+        anyhow::ensure!(
+            r.created.is_finite()
+                && !r.stream.is_empty()
+                && !r.origin.is_empty()
+                && !r.command_id.is_empty()
+                && !r.digest.is_empty(),
+            "invalid coordination receipt"
+        );
+        Ok(self.0.execute("INSERT INTO coordination_decisions
+            (stream, revision, origin, command_id, digest, projection_json, created)
+            SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+            WHERE ?2 = 1 + COALESCE((SELECT MAX(revision) FROM coordination_decisions WHERE stream=?1),0)
+            ON CONFLICT DO NOTHING",
+            params![r.stream,r.revision,r.origin,r.command_id,r.digest,r.projection,r.created])? == 1)
+    }
+
     fn record(&mut self, kind: &str, time: f64, payload: &str, complete: bool) -> Result<i64> {
         self.0.execute(
             "INSERT INTO replay_events(kind,time,payload_json,complete) VALUES(?,?,?,?)",

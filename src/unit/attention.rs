@@ -7,6 +7,14 @@ use fridica_core::store::{
 };
 use rusqlite::{params, OptionalExtension};
 
+// The due row is the only wake for this due time. Keep it pending while
+// inactive. Use the same test for discovery and claim so parked items
+// neither consume actor slots nor hide messages behind them.
+pub(super) const READY: &str = "state='pending' AND not_before<=?
+    AND (kind!='obligation_due' OR EXISTS(
+        SELECT 1 FROM threads WHERE id=thread_inbox.session_id AND control='active'
+    ))";
+
 impl Inbox for Sqlite<'_> {
     fn thread_waiting(&mut self, session: &str) -> Result<bool> {
         Ok(self.0.query_row(
@@ -40,9 +48,21 @@ impl Inbox for Sqlite<'_> {
         Ok(self.0.last_insert_rowid())
     }
     fn claim_next(&mut self, session: &str, now: f64) -> Result<Option<InboxItem>> {
-        let item:Option<InboxItem>=self.0.query_row("SELECT id,kind FROM thread_inbox WHERE session_id=? AND state='pending' AND not_before<=?
-            AND NOT EXISTS(SELECT 1 FROM thread_inbox busy WHERE busy.session_id=thread_inbox.session_id AND busy.state='processing') ORDER BY id LIMIT 1",
-            params![session,now],|r|Ok(InboxItem{id:r.get(0)?,kind:r.get(1)?})).optional()?;
+        let item = self
+            .0
+            .prepare_cached(&format!(
+                "SELECT id,kind FROM thread_inbox WHERE session_id=? AND {READY}
+             AND NOT EXISTS(SELECT 1 FROM thread_inbox busy
+                WHERE busy.session_id=thread_inbox.session_id AND busy.state='processing')
+             ORDER BY id LIMIT 1"
+            ))?
+            .query_row(params![session, now], |r| {
+                Ok(InboxItem {
+                    id: r.get(0)?,
+                    kind: r.get(1)?,
+                })
+            })
+            .optional()?;
         if let Some(item) = &item {
             self.0.execute(
                 "UPDATE thread_inbox SET state='processing' WHERE id=?",
